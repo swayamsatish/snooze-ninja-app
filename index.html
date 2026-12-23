@@ -1,0 +1,1402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Snooze Ninja — Smart Rolling Alarm Clock</title>
+  <style>
+    :root {
+      --bg-deep: #090d16;
+      --bg-room: #101626;
+      --card-bg: rgba(19, 25, 41, 0.88);
+      --card-border: rgba(148, 163, 184, 0.16);
+      --card-shadow: 0 28px 70px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+
+      --clock-color: #e2f1ff;
+      --clock-glow: 0 0 24px rgba(125, 211, 252, 0.42), 0 0 56px rgba(56, 189, 248, 0.16);
+
+      --night-border: rgba(252, 211, 77, 0.72);
+      --night-glow-1: rgba(251, 191, 36, 0.34);
+      --night-glow-2: rgba(245, 158, 11, 0.18);
+      --night-clock: #fff7dc;
+      --night-clock-glow: 0 0 24px rgba(253, 224, 71, 0.55), 0 0 60px rgba(245, 158, 11, 0.25);
+
+      --accent-cta: #ffb347;
+      --accent-cta-2: #ff6b4a;
+      --alarm-red: #ff5470;
+      --puzzle-red: #ef4444;
+      --puzzle-blue: #3b82f6;
+      --puzzle-green: #22c55e;
+      --ok-teal: #2dd4bf;
+
+      --radius-xl: 28px;
+      --radius-lg: 18px;
+      --radius-md: 14px;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: var(--text-main);
+      background:
+        radial-gradient(ellipse 90% 60% at 50% 0%, rgba(39, 55, 96, 0.42), transparent 65%),
+        radial-gradient(ellipse 70% 50% at 85% 90%, rgba(30, 41, 72, 0.35), transparent 70%),
+        linear-gradient(180deg, #070a12 0%, var(--bg-room) 55%, var(--bg-deep) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100dvh;
+      padding: 24px 16px 36px;
+      overflow-x: hidden;
+      position: relative;
+      transition: background 0.6s var(--ease-out);
+    }
+
+    /* Ambient bedroom lighting layers */
+    .ambient-halo {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0;
+      transition: opacity 0.65s var(--ease-out), background 0.65s var(--ease-out);
+      background: radial-gradient(circle at 50% 42%, rgba(253, 224, 71, 0.14) 0%, rgba(245, 158, 11, 0.06) 34%, transparent 66%);
+    }
+
+    body.nightlight-on .ambient-halo {
+      opacity: 1;
+    }
+
+    body.alarm-active.gentle-on .ambient-halo {
+      opacity: 1;
+      animation: sunriseFade 9s var(--ease-out) forwards;
+    }
+
+    @keyframes sunriseFade {
+      0% {
+        background: radial-gradient(circle at 50% 50%, rgba(251, 146, 60, 0.04) 0%, transparent 60%);
+      }
+      100% {
+        background: radial-gradient(circle at 50% 50%, rgba(253, 186, 116, 0.22) 0%, rgba(251, 113, 133, 0.10) 40%, transparent 72%);
+      }
+    }
+
+    /* Alarm pulsing screen-edge alert */
+    .alarm-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0;
+      box-shadow: inset 0 0 110px rgba(255, 84, 112, 0.45);
+      transition: opacity 0.35s ease;
+    }
+
+    body.alarm-active .alarm-vignette {
+      animation: edgePulse 1.4s ease-in-out infinite;
+    }
+
+    body.alarm-active.gentle-on .alarm-vignette {
+      box-shadow: inset 0 0 100px rgba(251, 191, 36, 0.38);
+      animation: edgePulseGentle 2.2s ease-in-out infinite;
+    }
+
+    @keyframes edgePulse {
+      0%, 100% { opacity: 0.2; }
+      50% { opacity: 0.85; }
+    }
+
+    @keyframes edgePulseGentle {
+      0%, 100% { opacity: 0.15; }
+      50% { opacity: 0.6; }
+    }
+
+    /* Faint starry bedroom background dots */
+    .stars {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image:
+        radial-gradient(1.2px 1.2px at 14% 18%, rgba(226, 232, 240, 0.35), transparent),
+        radial-gradient(1px 1px at 28% 8%, rgba(226, 232, 240, 0.22), transparent),
+        radial-gradient(1.4px 1.4px at 76% 14%, rgba(226, 232, 240, 0.32), transparent),
+        radial-gradient(1px 1px at 88% 28%, rgba(226, 232, 240, 0.2), transparent),
+        radial-gradient(1.2px 1.2px at 9% 68%, rgba(226, 232, 240, 0.18), transparent),
+        radial-gradient(1px 1px at 92% 76%, rgba(226, 232, 240, 0.2), transparent);
+    }
+
+    /* Main centered container */
+    .app {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+
+    /* Brand header */
+    .header {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .brand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .brand-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok-teal);
+      box-shadow: 0 0 8px var(--ok-teal);
+      transition: background 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    body.alarm-active .brand-dot {
+      background: var(--alarm-red);
+      box-shadow: 0 0 10px var(--alarm-red);
+      animation: dotBlink 0.7s ease-in-out infinite;
+    }
+
+    @keyframes dotBlink {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+
+    .brand-title {
+      font-size: 1.55rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: var(--text-main);
+    }
+
+    .brand-sub {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    /* Central glowing digital clock card */
+    .clock-card {
+      width: 100%;
+      background: var(--card-bg);
+      border: 1.5px solid var(--card-border);
+      border-radius: var(--radius-xl);
+      padding: 24px 24px 26px;
+      box-shadow: var(--card-shadow);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      position: relative;
+      overflow: hidden;
+      transition:
+        border-color 0.45s var(--ease-out),
+        box-shadow 0.45s var(--ease-out),
+        transform 0.35s var(--ease-out);
+    }
+
+    /* Soft top glass highlight */
+    .clock-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 14%;
+      right: 14%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+      pointer-events: none;
+    }
+
+    /* NIGHTLIGHT GLOW STATE */
+    .clock-card.nightlight {
+      border-color: var(--night-border);
+      box-shadow:
+        0 0 0 1px rgba(254, 240, 138, 0.25) inset,
+        0 0 28px var(--night-glow-1),
+        0 0 68px var(--night-glow-2),
+        0 26px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .clock-card.nightlight::before {
+      background: linear-gradient(90deg, transparent, rgba(254, 240, 138, 0.6), transparent);
+    }
+
+    /* Alarm pulsing card border */
+    .clock-card.alarming {
+      border-color: rgba(255, 84, 112, 0.8);
+      animation: cardAlertPulse 1.15s ease-in-out infinite;
+    }
+
+    .clock-card.alarming.gentle {
+      border-color: rgba(252, 211, 77, 0.82);
+      animation: cardAlertPulseGentle 1.9s ease-in-out infinite;
+    }
+
+    @keyframes cardAlertPulse {
+      0%, 100% {
+        box-shadow: 0 0 20px rgba(255, 84, 112, 0.25), 0 26px 60px rgba(0, 0, 0, 0.6);
+      }
+      50% {
+        box-shadow: 0 0 42px rgba(255, 84, 112, 0.55), 0 0 84px rgba(255, 84, 112, 0.22), 0 26px 60px rgba(0, 0, 0, 0.6);
+      }
+    }
+
+    @keyframes cardAlertPulseGentle {
+      0%, 100% {
+        box-shadow: 0 0 24px rgba(251, 191, 36, 0.25), 0 26px 60px rgba(0, 0, 0, 0.58);
+      }
+      50% {
+        box-shadow: 0 0 46px rgba(251, 191, 36, 0.5), 0 0 90px rgba(251, 146, 60, 0.24), 0 26px 60px rgba(0, 0, 0, 0.58);
+      }
+    }
+
+    /* Ninja mascot track */
+    .ninja-stage {
+      width: 100%;
+      height: 54px;
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .ninja-track {
+      position: absolute;
+      bottom: 4px;
+      left: 16px;
+      right: 16px;
+      height: 1px;
+      background: repeating-linear-gradient(
+        90deg,
+        rgba(148, 163, 184, 0.22) 0 6px,
+        transparent 6px 12px
+      );
+      opacity: 0.45;
+      transition: opacity 0.3s ease;
+    }
+
+    body.alarm-active .ninja-track {
+      opacity: 1;
+      background: repeating-linear-gradient(
+        90deg,
+        rgba(255, 179, 71, 0.45) 0 8px,
+        transparent 8px 15px
+      );
+    }
+
+    .ninja-bot {
+      width: 68px;
+      height: 48px;
+      position: relative;
+      z-index: 2;
+      transition: transform 0.5s var(--ease-out);
+      filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.45));
+    }
+
+    .ninja-bot .wheel {
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+
+    body.alarm-active .ninja-bot {
+      animation: ninjaRoll 2.2s ease-in-out infinite;
+    }
+
+    body.alarm-active .ninja-bot .wheel {
+      animation: spinWheel 0.55s linear infinite;
+    }
+
+    @keyframes ninjaRoll {
+      0%   { transform: translateX(-115px) rotate(-5deg); }
+      25%  { transform: translateX(-25px) rotate(2deg); }
+      50%  { transform: translateX(115px) rotate(6deg); }
+      75%  { transform: translateX(30px) rotate(-2deg); }
+      100% { transform: translateX(-115px) rotate(-5deg); }
+    }
+
+    @keyframes spinWheel {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+
+    .ninja-bot.happy {
+      animation: ninjaHop 0.55s var(--ease-out) 2;
+    }
+
+    @keyframes ninjaHop {
+      0%, 100% { transform: translateY(0); }
+      45% { transform: translateY(-10px) scale(1.04); }
+    }
+
+    /* Digital time display */
+    .clock-display {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 8px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      user-select: none;
+    }
+
+    .clock-time {
+      font-size: clamp(3.35rem, 12vw, 4.7rem);
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: var(--clock-color);
+      text-shadow: var(--clock-glow);
+      transition: color 0.45s var(--ease-out), text-shadow 0.45s var(--ease-out);
+      font-family: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", monospace;
+    }
+
+    .clock-card.nightlight .clock-time {
+      color: var(--night-clock);
+      text-shadow: var(--night-clock-glow);
+    }
+
+    .clock-card.alarming:not(.gentle) .clock-time {
+      color: #ffe4e8;
+      text-shadow: 0 0 24px rgba(255, 84, 112, 0.72), 0 0 56px rgba(255, 84, 112, 0.3);
+    }
+
+    .clock-colon {
+      display: inline-block;
+      transition: opacity 0.2s ease;
+    }
+
+    .clock-colon.dim {
+      opacity: 0.25;
+    }
+
+    .clock-meta-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 5px;
+      margin-left: 2px;
+    }
+
+    .clock-ampm {
+      font-size: 0.92rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .clock-seconds {
+      font-size: 0.92rem;
+      font-family: ui-monospace, "SF Mono", monospace;
+      color: var(--text-dim);
+    }
+
+    .clock-date-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .format-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .format-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-main);
+    }
+
+    /* Status banner inside clock card */
+    .status-banner {
+      width: 100%;
+      min-height: 40px;
+      border-radius: 12px;
+      padding: 9px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-align: center;
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      transition: all 0.35s var(--ease-out);
+    }
+
+    .status-banner.alarming {
+      color: #fff1f2;
+      background: rgba(225, 29, 72, 0.18);
+      border-color: rgba(255, 84, 112, 0.48);
+      font-weight: 600;
+    }
+
+    .status-banner.alarming.gentle {
+      color: #fef3c7;
+      background: rgba(245, 158, 11, 0.18);
+      border-color: rgba(252, 211, 77, 0.5);
+    }
+
+    .status-banner.success {
+      color: #ccfbf1;
+      background: rgba(45, 212, 191, 0.14);
+      border-color: rgba(45, 212, 191, 0.42);
+      font-weight: 600;
+    }
+
+    /* Puzzle lock panel (shown during alarm) */
+    .puzzle-panel {
+      width: 100%;
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      animation: fadeSlideUp 0.35s var(--ease-out);
+    }
+
+    .puzzle-panel.open {
+      display: flex;
+    }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .puzzle-panel.shake {
+      animation: shake 0.38s ease;
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+
+    .puzzle-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .puzzle-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .puzzle-rule {
+      font-size: 0.85rem;
+      color: var(--text-main);
+      font-weight: 500;
+      text-align: center;
+    }
+
+    .chip-red { color: #fca5a5; font-weight: 700; }
+    .chip-blue { color: #93c5fd; font-weight: 700; }
+    .chip-green { color: #86efac; font-weight: 700; }
+
+    /* Progress dots */
+    .progress-steps {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .step-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      transition: transform 0.25s var(--ease-out), background 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .step-dot.done-red {
+      background: var(--puzzle-red);
+      border-color: #fca5a5;
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.75);
+      transform: scale(1.15);
+    }
+
+    .step-dot.done-blue {
+      background: var(--puzzle-blue);
+      border-color: #93c5fd;
+      box-shadow: 0 0 12px rgba(59, 130, 246, 0.75);
+      transform: scale(1.15);
+    }
+
+    .step-dot.done-green {
+      background: var(--puzzle-green);
+      border-color: #86efac;
+      box-shadow: 0 0 12px rgba(34, 197, 94, 0.75);
+      transform: scale(1.15);
+    }
+
+    /* 3-button puzzle grid */
+    .puzzle-buttons {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .puzzle-btn {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+      border-radius: var(--radius-md);
+      padding: 16px 8px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.14s ease, filter 0.18s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+      position: relative;
+    }
+
+    .puzzle-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      filter: brightness(1.08);
+    }
+
+    .puzzle-btn:active:not(:disabled) {
+      transform: translateY(1px) scale(0.97);
+    }
+
+    .puzzle-btn:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 2px;
+    }
+
+    .puzzle-btn.red {
+      background: linear-gradient(160deg, #f87171, #dc2626);
+      box-shadow: 0 8px 20px rgba(220, 38, 38, 0.32);
+    }
+
+    .puzzle-btn.blue {
+      background: linear-gradient(160deg, #60a5fa, #2563eb);
+      box-shadow: 0 8px 20px rgba(37, 99, 235, 0.32);
+    }
+
+    .puzzle-btn.green {
+      background: linear-gradient(160deg, #4ade80, #16a34a);
+      box-shadow: 0 8px 20px rgba(22, 163, 74, 0.32);
+    }
+
+    .puzzle-btn.solved {
+      opacity: 0.45;
+      transform: scale(0.96);
+      box-shadow: none;
+      cursor: default;
+    }
+
+    .puzzle-btn .btn-badge {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.22);
+      display: grid;
+      place-items: center;
+      font-size: 0.72rem;
+    }
+
+    .puzzle-hint {
+      min-height: 18px;
+      font-size: 0.8rem;
+      text-align: center;
+      color: var(--text-muted);
+      transition: color 0.2s ease;
+    }
+
+    .puzzle-hint.error {
+      color: #fda4af;
+    }
+
+    .mute-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.74rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.2s ease;
+    }
+
+    .mute-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--text-main);
+    }
+
+    /* Controls panel below clock */
+    .controls {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .toggle-card {
+      background: rgba(19, 25, 41, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: var(--radius-lg);
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      cursor: pointer;
+      user-select: none;
+      transition: border-color 0.25s ease, background 0.25s ease;
+    }
+
+    .toggle-card:hover {
+      border-color: rgba(148, 163, 184, 0.28);
+      background: rgba(24, 31, 50, 0.88);
+    }
+
+    .toggle-card.active-night {
+      border-color: rgba(252, 211, 77, 0.42);
+      background: rgba(40, 34, 24, 0.52);
+    }
+
+    .toggle-card.active-gentle {
+      border-color: rgba(251, 146, 60, 0.42);
+      background: rgba(40, 29, 28, 0.48);
+    }
+
+    .toggle-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .toggle-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 1.15rem;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: background 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .toggle-card.active-night .toggle-icon {
+      background: rgba(251, 191, 36, 0.16);
+      border-color: rgba(252, 211, 77, 0.35);
+      box-shadow: 0 0 18px rgba(251, 191, 36, 0.25);
+    }
+
+    .toggle-card.active-gentle .toggle-icon {
+      background: rgba(251, 146, 60, 0.16);
+      border-color: rgba(251, 146, 60, 0.35);
+      box-shadow: 0 0 18px rgba(251, 146, 60, 0.22);
+    }
+
+    .toggle-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .toggle-name {
+      font-size: 0.96rem;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .toggle-desc {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    /* Accessible pill switch */
+    .switch {
+      position: relative;
+      width: 50px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: rgba(100, 116, 139, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: background 0.28s var(--ease-out), border-color 0.28s ease;
+    }
+
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      left: 2px;
+      top: 2px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      transition: transform 0.28s var(--ease-out), background 0.25s ease;
+    }
+
+    .switch input:checked + .slider.night {
+      background: linear-gradient(135deg, #fbbf24, #f59e0b);
+      border-color: rgba(254, 240, 138, 0.6);
+    }
+
+    .switch input:checked + .slider.gentle {
+      background: linear-gradient(135deg, #fb923c, #f472b6);
+      border-color: rgba(254, 215, 170, 0.6);
+    }
+
+    .switch input:checked + .slider::before {
+      transform: translateX(22px);
+      background: #ffffff;
+    }
+
+    .switch input:focus-visible + .slider {
+      outline: 2px solid #fde68a;
+      outline-offset: 2px;
+    }
+
+    /* Big bright Test Alarm Now button */
+    .cta-btn {
+      margin-top: 6px;
+      width: 100%;
+      padding: 18px 24px;
+      border: none;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #ffd166 0%, #ff9f43 52%, #ff6b4a 100%);
+      color: #16110a;
+      font-size: 1.08rem;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      box-shadow:
+        0 14px 32px rgba(255, 132, 62, 0.35),
+        0 0 0 1px rgba(255, 255, 255, 0.28) inset;
+      transition: transform 0.16s var(--ease-out), box-shadow 0.25s ease, filter 0.2s ease, opacity 0.25s ease;
+    }
+
+    .cta-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      filter: brightness(1.06);
+      box-shadow:
+        0 18px 38px rgba(255, 132, 62, 0.48),
+        0 0 0 1px rgba(255, 255, 255, 0.36) inset;
+    }
+
+    .cta-btn:active:not(:disabled) {
+      transform: translateY(1px) scale(0.985);
+    }
+
+    .cta-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      box-shadow: none;
+      filter: saturate(0.5);
+    }
+
+    .cta-btn:focus-visible {
+      outline: 3px solid #fde68a;
+      outline-offset: 3px;
+    }
+
+    /* Footer caption */
+    .footer-note {
+      font-size: 0.76rem;
+      color: var(--text-dim);
+      text-align: center;
+      margin-top: 2px;
+    }
+
+    @media (max-width: 420px) {
+      .clock-card {
+        padding: 20px 18px 22px;
+      }
+      .puzzle-btn {
+        padding: 14px 6px;
+        font-size: 0.85rem;
+      }
+      @keyframes ninjaRoll {
+        0%   { transform: translateX(-80px) rotate(-5deg); }
+        25%  { transform: translateX(-20px) rotate(2deg); }
+        50%  { transform: translateX(80px) rotate(6deg); }
+        75%  { transform: translateX(20px) rotate(-2deg); }
+        100% { transform: translateX(-80px) rotate(-5deg); }
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stars" aria-hidden="true"></div>
+  <div class="ambient-halo" aria-hidden="true"></div>
+  <div class="alarm-vignette" aria-hidden="true"></div>
+
+  <main class="app">
+    <!-- Title header -->
+    <header class="header">
+      <div class="brand-pill">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span id="pillLabel">Ready on nightstand</span>
+      </div>
+      <h1 class="brand-title">The Snooze Ninja</h1>
+      <p class="brand-sub">The smart alarm clock on wheels that hides until you wake up.</p>
+    </header>
+
+    <!-- Glowing digital clock card -->
+    <section class="clock-card" id="clockCard" aria-label="Digital Clock">
+      <!-- Cute SVG ninja clock on wheels -->
+      <div class="ninja-stage" aria-hidden="true">
+        <div class="ninja-track"></div>
+        <svg class="ninja-bot" id="ninjaBot" viewBox="0 0 88 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <!-- Ninja headband tails -->
+          <path d="M19 20 C11 16, 7 20, 4 25" stroke="#ff5470" stroke-width="3.5" stroke-linecap="round"/>
+          <path d="M19 23 C12 24, 9 28, 7 32" stroke="#e11d48" stroke-width="3" stroke-linecap="round"/>
+          <!-- Alarm bell nubs -->
+          <rect x="27" y="4" width="12" height="5" rx="2.5" fill="#94a3b8"/>
+          <rect x="49" y="4" width="12" height="5" rx="2.5" fill="#94a3b8"/>
+          <!-- Clock body -->
+          <rect x="19" y="9" width="50" height="36" rx="14" fill="#1e293b" stroke="#64748b" stroke-width="2.2"/>
+          <!-- Red ninja headband -->
+          <rect x="19" y="16" width="50" height="9" rx="2" fill="#e11d48"/>
+          <!-- Eyes cutout -->
+          <rect x="27" y="19" width="34" height="9" rx="4.5" fill="#090d16"/>
+          <!-- Glowing ninja eyes -->
+          <ellipse cx="36" cy="23.5" rx="3.2" ry="2.2" fill="#7dd3fc" id="ninjaEyeL"/>
+          <ellipse cx="52" cy="23.5" rx="3.2" ry="2.2" fill="#7dd3fc" id="ninjaEyeR"/>
+          <!-- Tiny time grille -->
+          <rect x="33" y="34" width="22" height="4" rx="2" fill="#334155"/>
+          <circle cx="38" cy="36" r="1.2" fill="#94a3b8"/>
+          <circle cx="44" cy="36" r="1.2" fill="#94a3b8"/>
+          <circle cx="50" cy="36" r="1.2" fill="#94a3b8"/>
+          <!-- Wheels -->
+          <g class="wheel">
+            <circle cx="29" cy="49" r="8.5" fill="#0f172a" stroke="#94a3b8" stroke-width="2.2"/>
+            <circle cx="29" cy="49" r="2.6" fill="#fbbf24"/>
+            <line x1="29" y1="42.5" x2="29" y2="55.5" stroke="#475569" stroke-width="1.3"/>
+            <line x1="22.5" y1="49" x2="35.5" y2="49" stroke="#475569" stroke-width="1.3"/>
+          </g>
+          <g class="wheel">
+            <circle cx="59" cy="49" r="8.5" fill="#0f172a" stroke="#94a3b8" stroke-width="2.2"/>
+            <circle cx="59" cy="49" r="2.6" fill="#fbbf24"/>
+            <line x1="59" y1="42.5" x2="59" y2="55.5" stroke="#475569" stroke-width="1.3"/>
+            <line x1="52.5" y1="49" x2="65.5" y2="49" stroke="#475569" stroke-width="1.3"/>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Time display -->
+      <div class="clock-display" aria-live="polite">
+        <div class="clock-time" id="clockTime">
+          <span id="hours">12</span><span class="clock-colon" id="colon">:</span><span id="minutes">00</span>
+        </div>
+        <div class="clock-meta-col">
+          <span class="clock-ampm" id="ampm">AM</span>
+          <span class="clock-seconds" id="seconds">00</span>
+        </div>
+      </div>
+
+      <div class="clock-date-row">
+        <span id="dateLabel">Loading date…</span>
+        <button type="button" class="format-btn" id="formatBtn" title="Switch 12-hour or 24-hour clock">12H</button>
+      </div>
+
+      <!-- Live gadget status -->
+      <div class="status-banner" id="statusBanner" role="status" aria-live="assertive">
+        Standby — wheels locked, alarm armed.
+      </div>
+
+      <!-- Puzzle lock (revealed when Test Alarm Now is tapped) -->
+      <div class="puzzle-panel" id="puzzlePanel" aria-label="Alarm disarm puzzle">
+        <div class="puzzle-header">
+          <span class="puzzle-title">
+            <span aria-hidden="true">🔒</span> Puzzle Lock
+          </span>
+          <button type="button" class="mute-btn" id="muteBtn" aria-pressed="false">
+            <span id="muteIcon" aria-hidden="true">🔊</span>
+            <span id="muteText">Sound On</span>
+          </button>
+        </div>
+
+        <p class="puzzle-rule">
+          Tap in order:
+          <span class="chip-red">Red</span> →
+          <span class="chip-blue">Blue</span> →
+          <span class="chip-green">Green</span>
+        </p>
+
+        <div class="progress-steps" aria-label="Puzzle progress">
+          <span class="step-dot" id="dot0"></span>
+          <span class="step-dot" id="dot1"></span>
+          <span class="step-dot" id="dot2"></span>
+        </div>
+
+        <div class="puzzle-buttons">
+          <button type="button" class="puzzle-btn red" data-color="red">
+            <span class="btn-badge">●</span>
+            Red
+          </button>
+          <button type="button" class="puzzle-btn blue" data-color="blue">
+            <span class="btn-badge">▲</span>
+            Blue
+          </button>
+          <button type="button" class="puzzle-btn green" data-color="green">
+            <span class="btn-badge">■</span>
+            Green
+          </button>
+        </div>
+
+        <div class="puzzle-hint" id="puzzleHint">Step 1 of 3 — tap Red first.</div>
+      </div>
+    </section>
+
+    <!-- Toggle switches + big Test Alarm button -->
+    <section class="controls" aria-label="Alarm settings and test">
+      <label class="toggle-card" id="nightCard" for="nightlightToggle">
+        <div class="toggle-left">
+          <div class="toggle-icon" aria-hidden="true">🌙</div>
+          <div class="toggle-text">
+            <span class="toggle-name">Nightlight Glow</span>
+            <span class="toggle-desc">Warm soft yellow bedside halo</span>
+          </div>
+        </div>
+        <span class="switch">
+          <input type="checkbox" id="nightlightToggle" role="switch" aria-label="Nightlight Glow" />
+          <span class="slider night"></span>
+        </span>
+      </label>
+
+      <label class="toggle-card" id="gentleCard" for="gentleToggle">
+        <div class="toggle-left">
+          <div class="toggle-icon" aria-hidden="true">🌅</div>
+          <div class="toggle-text">
+            <span class="toggle-name">Gentle Wake Mode</span>
+            <span class="toggle-desc">Soft ascending chimes &amp; sunrise fade</span>
+          </div>
+        </div>
+        <span class="switch">
+          <input type="checkbox" id="gentleToggle" role="switch" aria-label="Gentle Wake Mode" />
+          <span class="slider gentle"></span>
+        </span>
+      </label>
+
+      <button type="button" class="cta-btn" id="testAlarmBtn">
+        <span aria-hidden="true">⏰</span>
+        <span id="testAlarmText">Test Alarm Now</span>
+      </button>
+    </section>
+
+    <p class="footer-note">Tip: Keep sound on for the gentle Web Audio chime during the test.</p>
+  </main>
+
+  <script>
+    (() => {
+      // DOM elements
+      const body = document.body;
+      const clockCard = document.getElementById("clockCard");
+      const hoursEl = document.getElementById("hours");
+      const minutesEl = document.getElementById("minutes");
+      const secondsEl = document.getElementById("seconds");
+      const colonEl = document.getElementById("colon");
+      const ampmEl = document.getElementById("ampm");
+      const dateLabel = document.getElementById("dateLabel");
+      const formatBtn = document.getElementById("formatBtn");
+      const pillLabel = document.getElementById("pillLabel");
+      const statusBanner = document.getElementById("statusBanner");
+      const ninjaBot = document.getElementById("ninjaBot");
+      const ninjaEyeL = document.getElementById("ninjaEyeL");
+      const ninjaEyeR = document.getElementById("ninjaEyeR");
+
+      const nightlightToggle = document.getElementById("nightlightToggle");
+      const gentleToggle = document.getElementById("gentleToggle");
+      const nightCard = document.getElementById("nightCard");
+      const gentleCard = document.getElementById("gentleCard");
+      const testAlarmBtn = document.getElementById("testAlarmBtn");
+      const testAlarmText = document.getElementById("testAlarmText");
+
+      const puzzlePanel = document.getElementById("puzzlePanel");
+      const puzzleHint = document.getElementById("puzzleHint");
+      const puzzleButtons = Array.from(document.querySelectorAll(".puzzle-btn"));
+      const dots = [
+        document.getElementById("dot0"),
+        document.getElementById("dot1"),
+        document.getElementById("dot2")
+      ];
+      const muteBtn = document.getElementById("muteBtn");
+      const muteIcon = document.getElementById("muteIcon");
+      const muteText = document.getElementById("muteText");
+
+      // State
+      const SEQUENCE = ["red", "blue", "green"];
+      let is24Hour = false;
+      let alarmActive = false;
+      let muted = false;
+      let stepIndex = 0;
+      let beepTimer = null;
+      let beepCount = 0;
+      let successTimeout = null;
+      let audioCtx = null;
+
+      // ---------- Live Digital Clock ----------
+      function updateClock() {
+        const now = new Date();
+        let h = now.getHours();
+        const m = String(now.getMinutes()).padStart(2, "0");
+        const s = String(now.getSeconds()).padStart(2, "0");
+
+        if (is24Hour) {
+          hoursEl.textContent = String(h).padStart(2, "0");
+          ampmEl.textContent = "24H";
+        } else {
+          const suffix = h >= 12 ? "PM" : "AM";
+          h = h % 12 || 12;
+          hoursEl.textContent = String(h).padStart(2, "0");
+          ampmEl.textContent = suffix;
+        }
+
+        minutesEl.textContent = m;
+        secondsEl.textContent = s;
+        colonEl.classList.toggle("dim", now.getSeconds() % 2 === 1);
+
+        dateLabel.textContent = now.toLocaleDateString(undefined, {
+          weekday: "long",
+          month: "short",
+          day: "numeric"
+        });
+      }
+
+      formatBtn.addEventListener("click", () => {
+        is24Hour = !is24Hour;
+        formatBtn.textContent = is24Hour ? "24H" : "12H";
+        updateClock();
+      });
+
+      updateClock();
+      setInterval(updateClock, 250);
+
+      // ---------- Toggle Switches ----------
+      function syncEyeColor() {
+        if (alarmActive) {
+          const color = gentleToggle.checked ? "#fde047" : "#ff5470";
+          ninjaEyeL.setAttribute("fill", color);
+          ninjaEyeR.setAttribute("fill", color);
+        } else if (nightlightToggle.checked) {
+          ninjaEyeL.setAttribute("fill", "#fde68a");
+          ninjaEyeR.setAttribute("fill", "#fde68a");
+        } else {
+          ninjaEyeL.setAttribute("fill", "#7dd3fc");
+          ninjaEyeR.setAttribute("fill", "#7dd3fc");
+        }
+      }
+
+      nightlightToggle.addEventListener("change", () => {
+        const on = nightlightToggle.checked;
+        clockCard.classList.toggle("nightlight", on);
+        body.classList.toggle("nightlight-on", on);
+        nightCard.classList.toggle("active-night", on);
+        syncEyeColor();
+      });
+
+      gentleToggle.addEventListener("change", () => {
+        const on = gentleToggle.checked;
+        gentleCard.classList.toggle("active-gentle", on);
+        body.classList.toggle("gentle-on", on);
+        if (alarmActive) {
+          clockCard.classList.toggle("gentle", on);
+          statusBanner.classList.toggle("gentle", on);
+          restartBeepLoop();
+        }
+        syncEyeColor();
+      });
+
+      // ---------- Web Audio Gentle Synthesizer ----------
+      function ensureAudio() {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return null;
+        if (!audioCtx) {
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, duration, volume, type = "sine", delay = 0) {
+        if (muted) return;
+        const ctx = ensureAudio();
+        if (!ctx) return;
+
+        const now = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(volume, now + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.start(now);
+        osc.stop(now + duration + 0.03);
+      }
+
+      function playAlarmBeep() {
+        if (!alarmActive || muted) return;
+        const gentle = gentleToggle.checked;
+
+        if (gentle) {
+          // Gradually fades in soft warm sine chimes
+          const ramp = Math.min(1, 0.25 + beepCount * 0.12);
+          const vol = 0.09 * ramp;
+          playTone(440, 0.42, vol, "sine", 0);
+          playTone(554.37, 0.48, vol * 0.9, "sine", 0.24);
+        } else {
+          // Gentle two-pulse bedside alarm beep
+          playTone(698.46, 0.16, 0.08, "triangle", 0);
+          playTone(880, 0.18, 0.07, "triangle", 0.22);
+        }
+        beepCount += 1;
+      }
+
+      function stopBeepLoop() {
+        if (beepTimer) {
+          clearInterval(beepTimer);
+          beepTimer = null;
+        }
+      }
+
+      function restartBeepLoop() {
+        stopBeepLoop();
+        const intervalMs = gentleToggle.checked ? 1900 : 1200;
+        beepTimer = setInterval(playAlarmBeep, intervalMs);
+      }
+
+      function playTapSound(step) {
+        const freqs = [523.25, 659.25, 783.99];
+        playTone(freqs[step] || 523.25, 0.16, 0.09, "sine", 0);
+      }
+
+      function playErrorSound() {
+        playTone(220, 0.14, 0.08, "triangle", 0);
+        playTone(185, 0.2, 0.08, "triangle", 0.12);
+      }
+
+      function playVictoryChime() {
+        playTone(523.25, 0.26, 0.09, "sine", 0);
+        playTone(659.25, 0.26, 0.09, "sine", 0.12);
+        playTone(783.99, 0.34, 0.1, "sine", 0.24);
+        playTone(1046.5, 0.55, 0.1, "sine", 0.38);
+      }
+
+      muteBtn.addEventListener("click", () => {
+        muted = !muted;
+        muteBtn.setAttribute("aria-pressed", String(muted));
+        muteIcon.textContent = muted ? "🔇" : "🔊";
+        muteText.textContent = muted ? "Muted" : "Sound On";
+      });
+
+      // ---------- Alarm & Puzzle Lock Flow ----------
+      function resetPuzzleUI() {
+        stepIndex = 0;
+        dots.forEach((dot) => {
+          dot.className = "step-dot";
+        });
+        puzzleButtons.forEach((btn) => {
+          btn.disabled = false;
+          btn.classList.remove("solved");
+        });
+        puzzleHint.classList.remove("error");
+        puzzleHint.textContent = "Step 1 of 3 — tap Red first.";
+      }
+
+      function startAlarm() {
+        if (alarmActive) return;
+        clearTimeout(successTimeout);
+
+        ensureAudio();
+        alarmActive = true;
+        beepCount = 0;
+        const gentle = gentleToggle.checked;
+
+        body.classList.add("alarm-active");
+        body.classList.toggle("gentle-on", gentle);
+        clockCard.classList.add("alarming");
+        clockCard.classList.toggle("gentle", gentle);
+        ninjaBot.classList.remove("happy");
+
+        pillLabel.textContent = gentle ? "Gentle alarm active" : "Alarm escaping";
+        statusBanner.className = gentle ? "status-banner alarming gentle" : "status-banner alarming";
+        statusBanner.textContent = "Snooze Ninja is rolling away and hiding!";
+
+        resetPuzzleUI();
+        puzzlePanel.classList.add("open");
+
+        testAlarmBtn.disabled = true;
+        testAlarmText.textContent = "Solve Puzzle to Stop Alarm";
+
+        syncEyeColor();
+        playAlarmBeep();
+        restartBeepLoop();
+      }
+
+      function disarmAlarm() {
+        alarmActive = false;
+        stopBeepLoop();
+
+        body.classList.remove("alarm-active");
+        clockCard.classList.remove("alarming", "gentle");
+        puzzlePanel.classList.remove("open");
+        ninjaBot.classList.add("happy");
+
+        pillLabel.textContent = "Alarm disarmed";
+        statusBanner.className = "status-banner success";
+        statusBanner.textContent = "Nice catch! Snooze Ninja is silenced.";
+
+        testAlarmBtn.disabled = false;
+        testAlarmText.textContent = "Test Alarm Now";
+        syncEyeColor();
+        playVictoryChime();
+
+        successTimeout = setTimeout(() => {
+          if (!alarmActive) {
+            ninjaBot.classList.remove("happy");
+            pillLabel.textContent = "Ready on nightstand";
+            statusBanner.className = "status-banner";
+            statusBanner.textContent = "Standby — wheels locked, alarm armed.";
+          }
+        }, 4200);
+      }
+
+      testAlarmBtn.addEventListener("click", startAlarm);
+
+      puzzleButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (!alarmActive) return;
+
+          const picked = btn.dataset.color;
+          const expected = SEQUENCE[stepIndex];
+
+          if (picked === expected) {
+            dots[stepIndex].classList.add(`done-${picked}`);
+            btn.classList.add("solved");
+            btn.disabled = true;
+            playTapSound(stepIndex);
+            stepIndex += 1;
+
+            puzzleHint.classList.remove("error");
+
+            if (stepIndex === SEQUENCE.length) {
+              puzzleHint.textContent = "Unlocked! Stopping alarm…";
+              setTimeout(disarmAlarm, 180);
+            } else {
+              const nextColor = SEQUENCE[stepIndex];
+              const label = nextColor.charAt(0).toUpperCase() + nextColor.slice(1);
+              puzzleHint.textContent = `Step ${stepIndex + 1} of 3 — now tap ${label}.`;
+            }
+          } else {
+            // Gentle reset on wrong order
+            playErrorSound();
+            puzzlePanel.classList.remove("shake");
+            void puzzlePanel.offsetWidth; // trigger reflow to restart shake
+            puzzlePanel.classList.add("shake");
+
+            resetPuzzleUI();
+            puzzleHint.classList.add("error");
+            puzzleHint.textContent = "Wrong order! Start over: Red → Blue → Green.";
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
