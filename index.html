@@ -690,6 +690,47 @@
       color: var(--text-main);
     }
 
+    /* Reset button at the bottom of the clock card */
+    .card-footer {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .reset-btn {
+      appearance: none;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 8px 18px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+
+    .reset-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(148, 163, 184, 0.42);
+      color: var(--text-main);
+    }
+
+    .reset-btn:active {
+      transform: scale(0.97);
+    }
+
+    .reset-btn:focus-visible {
+      outline: 2px solid #fde68a;
+      outline-offset: 2px;
+    }
+
     /* Controls panel below clock */
     .controls {
       width: 100%;
@@ -1033,6 +1074,14 @@
 
         <div class="puzzle-hint" id="puzzleHint">Step 1 of 3 — tap Red first.</div>
       </div>
+
+      <!-- Reset control at bottom of clock card -->
+      <div class="card-footer">
+        <button type="button" class="reset-btn" id="resetBtn">
+          <span aria-hidden="true">↺</span>
+          Reset
+        </button>
+      </div>
     </section>
 
     <!-- Toggle switches + big Test Alarm button -->
@@ -1110,6 +1159,7 @@
       const muteBtn = document.getElementById("muteBtn");
       const muteIcon = document.getElementById("muteIcon");
       const muteText = document.getElementById("muteText");
+      const resetBtn = document.getElementById("resetBtn");
 
       // State
       const SEQUENCE = ["red", "blue", "green"];
@@ -1120,6 +1170,7 @@
       let beepTimer = null;
       let beepCount = 0;
       let successTimeout = null;
+      let disarmTimeout = null;
       let audioCtx = null;
 
       // ---------- Live Digital Clock ----------
@@ -1302,6 +1353,7 @@
       function startAlarm() {
         if (alarmActive) return;
         clearTimeout(successTimeout);
+        clearTimeout(disarmTimeout);
 
         ensureAudio();
         alarmActive = true;
@@ -1357,7 +1409,36 @@
         }, 4200);
       }
 
+      function resetAll() {
+        clearTimeout(successTimeout);
+        clearTimeout(disarmTimeout);
+        alarmActive = false;
+        beepCount = 0;
+        stopBeepLoop();
+
+        nightlightToggle.checked = false;
+        gentleToggle.checked = false;
+
+        body.classList.remove("alarm-active", "gentle-on", "nightlight-on");
+        clockCard.classList.remove("alarming", "gentle", "nightlight");
+        nightCard.classList.remove("active-night");
+        gentleCard.classList.remove("active-gentle");
+        ninjaBot.classList.remove("happy");
+
+        puzzlePanel.classList.remove("open", "shake");
+        resetPuzzleUI();
+
+        pillLabel.textContent = "Ready on nightstand";
+        statusBanner.className = "status-banner";
+        statusBanner.textContent = "Standby — wheels locked, alarm armed.";
+
+        testAlarmBtn.disabled = false;
+        testAlarmText.textContent = "Test Alarm Now";
+        syncEyeColor();
+      }
+
       testAlarmBtn.addEventListener("click", startAlarm);
+      resetBtn.addEventListener("click", resetAll);
 
       puzzleButtons.forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -1377,7 +1458,8 @@
 
             if (stepIndex === SEQUENCE.length) {
               puzzleHint.textContent = "Unlocked! Stopping alarm…";
-              setTimeout(disarmAlarm, 180);
+              clearTimeout(disarmTimeout);
+              disarmTimeout = setTimeout(disarmAlarm, 180);
             } else {
               const nextColor = SEQUENCE[stepIndex];
               const label = nextColor.charAt(0).toUpperCase() + nextColor.slice(1);
